@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var appSearch: EditText
     private lateinit var sortButton: Button
     private lateinit var cleanOwnCacheCheck: CheckBox
+    private lateinit var systemStorageCheck: CheckBox
     private var sortMode = 0 // 0=A-Z, 1=Z-A, 2=recently installed, 3=most used
     private var installedApps: List<ApplicationInfo> = emptyList()
 
@@ -111,6 +112,19 @@ class MainActivity : Activity() {
             isChecked = true
         }
         content.addView(cleanOwnCacheCheck)
+        systemStorageCheck = CheckBox(this).apply {
+            text = "Buka pengelolaan penyimpanan Android"
+            textSize = 14f
+            setTextColor(ink)
+            isChecked = false
+        }
+        content.addView(systemStorageCheck)
+        content.addView(TextView(this).apply {
+            text = "Pilihan ini membuka layar sistem agar kamu bisa meninjau dan memilih tindakan sendiri. Jangan pilih Hapus data atau menghapus file pribadi. Android 8.1 tidak menyediakan izin untuk aplikasi ini menghapus cache aplikasi lain secara otomatis."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(dp(2), dp(2), dp(2), dp(4))
+        })
         content.addView(TextView(this).apply {
             text = "Cache aplikasi lain belum bisa dibersihkan langsung oleh aplikasi biasa di Android 8.1. File pribadi, akun, dan data aplikasi tidak termasuk pilihan pembersihan."
             textSize = 12f
@@ -125,15 +139,30 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setBackgroundColor(blue)
             setOnClickListener {
-                if (!cleanOwnCacheCheck.isChecked) {
-                    Toast.makeText(this@MainActivity, "Tidak ada kategori yang dipilih.", Toast.LENGTH_SHORT).show()
+                if (!cleanOwnCacheCheck.isChecked && !systemStorageCheck.isChecked) {
+                    Toast.makeText(this@MainActivity, "Pilih tindakan pembersihan terlebih dahulu.", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                val removedBytes = clearAppOwnedCache()
-                refreshStorageInfo()
-                val message = "Cache milik 1 Click Cleaner berhasil dihapus: " +
-                    Formatter.formatFileSize(this@MainActivity, removedBytes)
-                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                if (cleanOwnCacheCheck.isChecked) {
+                    val removedBytes = clearAppOwnedCache()
+                    refreshStorageInfo()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Cache 1 Click Cleaner yang berhasil dihapus: " + Formatter.formatFileSize(this@MainActivity, removedBytes),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                if (systemStorageCheck.isChecked) {
+                    try {
+                        startActivityForResult(Intent("android.os.storage.action.MANAGE_STORAGE"), 2001)
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+                        } catch (_: Exception) {
+                            startActivity(Intent(Settings.ACTION_SETTINGS))
+                        }
+                    }
+                }
             }
         }, LinearLayout.LayoutParams(-1, dp(54)).apply {
             topMargin = dp(14)
