@@ -11,13 +11,13 @@ A lightweight native Android app focused on safe storage inspection and system-g
 ## Safety
 This app does **not** delete app data, user files, photos, videos, documents, databases, or settings. Android does not expose a public API for an ordinary third-party app to silently clear every other app's private cache.
 
-## Version 0.4.0
+## Version 0.5.0
 - Reads total, used, and available capacity reported for the internal data partition using Android's StatFs API.
 - Refreshes storage figures when the app returns to the foreground.
 - Lists installed user apps (system apps are excluded) using PackageManager.
-- Provides an instant search field to filter the displayed app list by app name.
-- Tapping an app opens its official Android App info screen so the user can inspect its storage/cache options.
-- Explains that the user should choose **Clear cache** only, and not **Clear data**.
+- Provides instant search to filter apps by name.
+- Displays each app's launcher icon beside its name.
+- Tapping an app row opens its official Android App info screen so the user can inspect storage/cache options.
 - Does not read individual apps' private cache sizes or clear them automatically.
 - Opens Android's own storage settings for general cleanup.
 
