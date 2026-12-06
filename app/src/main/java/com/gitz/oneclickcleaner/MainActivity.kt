@@ -4,11 +4,17 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
 import android.provider.Settings
+import android.text.format.Formatter
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -17,86 +23,111 @@ class MainActivity : Activity() {
     private val blue = Color.rgb(36, 111, 235)
     private val pale = Color.rgb(239, 245, 255)
 
+    private lateinit var usedValue: TextView
+    private lateinit var freeValue: TextView
+    private lateinit var totalValue: TextView
+    private lateinit var usageBar: ProgressBar
+    private lateinit var scanStatus: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.WHITE
         window.navigationBarColor = Color.WHITE
         window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
-        val page = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(26), dp(22), dp(22))
+            setPadding(dp(22), dp(24), dp(22), dp(24))
             setBackgroundColor(Color.WHITE)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
         }
 
-        page.addView(TextView(this).apply {
+        content.addView(TextView(this).apply {
             text = "1 Click Cleaner"
-            textSize = 23f
+            textSize = 24f
             setTextColor(ink)
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
 
-        page.addView(TextView(this).apply {
-            text = "Bersihkan penyimpanan dengan lebih aman"
+        content.addView(TextView(this).apply {
+            text = "Analisis penyimpanan yang aman"
             textSize = 14f
             setTextColor(muted)
-            setPadding(0, dp(7), 0, dp(22))
+            setPadding(0, dp(6), 0, dp(20))
         })
 
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(18), dp(26), dp(18), dp(26))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
             setBackgroundColor(pale)
         }
         hero.addView(TextView(this).apply {
             text = "✦"
-            textSize = 42f
+            textSize = 34f
             setTextColor(blue)
             gravity = Gravity.CENTER
         })
         hero.addView(TextView(this).apply {
-            text = "Siap menjaga ruang penyimpanan?"
-            textSize = 19f
+            text = "Periksa ruang penyimpanan"
+            textSize = 18f
             setTextColor(ink)
             setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(5), 0, dp(6))
         })
         hero.addView(TextView(this).apply {
-            text = "Aplikasi ini tidak menghapus foto, video,\ndokumen, akun, atau data aplikasi."
+            text = "Hanya membaca informasi kapasitas. Tidak ada file yang diubah atau dihapus."
             textSize = 13f
             setTextColor(muted)
             gravity = Gravity.CENTER
         })
-        page.addView(hero, LinearLayout.LayoutParams(-1, -2))
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2))
 
-        page.addView(TextView(this).apply {
-            text = "Cara kerja"
-            textSize = 17f
-            setTextColor(ink)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(25), 0, dp(10))
+        content.addView(sectionTitle("Ringkasan penyimpanan"))
+
+        val storageCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setBackgroundColor(Color.rgb(248, 250, 253))
+        }
+
+        scanStatus = TextView(this).apply {
+            text = "Membaca informasi penyimpanan..."
+            textSize = 13f
+            setTextColor(muted)
+        }
+        storageCard.addView(scanStatus)
+
+        usageBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(blue)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(222, 230, 241))
+        }
+        storageCard.addView(usageBar, LinearLayout.LayoutParams(-1, dp(9)).apply {
+            topMargin = dp(14)
+            bottomMargin = dp(14)
         })
 
-        page.addView(TextView(this).apply {
-            text = "• Menggunakan pengaturan resmi Android\n" +
-                "• Tanpa root, ADB, iklan, atau koneksi internet\n" +
-                "• Tidak memaksa menghapus cache aplikasi lain"
-            textSize = 14f
+        usedValue = addStorageRow(storageCard, "Terpakai", "—")
+        freeValue = addStorageRow(storageCard, "Tersedia", "—")
+        totalValue = addStorageRow(storageCard, "Total terdeteksi", "—")
+        content.addView(storageCard, LinearLayout.LayoutParams(-1, -2))
+
+        content.addView(sectionTitle("Yang perlu diketahui"))
+        content.addView(TextView(this).apply {
+            text = "• Angka ini adalah kapasitas partisi penyimpanan internal yang dilaporkan Android.\n" +
+                "• Ini bukan hasil pengukuran cache aplikasi.\n" +
+                "• Android membatasi aplikasi pihak ketiga untuk menghapus cache aplikasi lain secara otomatis.\n" +
+                "• Foto, video, dokumen, akun, dan data aplikasi tidak disentuh."
+            textSize = 13f
             setTextColor(muted)
             setLineSpacing(dp(5).toFloat(), 1f)
         })
 
-        page.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
-
-        page.addView(Button(this).apply {
+        content.addView(Button(this).apply {
             text = "BUKA PENGATURAN PENYIMPANAN"
             isAllCaps = false
             setTextColor(Color.WHITE)
@@ -108,17 +139,73 @@ class MainActivity : Activity() {
                     startActivity(Intent(Settings.ACTION_SETTINGS))
                 }
             }
-        }, LinearLayout.LayoutParams(-1, dp(54)))
-
-        page.addView(TextView(this).apply {
-            text = "Catatan: Android membatasi aplikasi pihak ketiga untuk membersihkan cache aplikasi lain secara otomatis. Pembersihan dilakukan melalui kontrol sistem."
-            textSize = 11f
-            setTextColor(muted)
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(12), dp(4), 0)
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply {
+            topMargin = dp(22)
         })
 
-        setContentView(page)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
+        setContentView(scroll)
+        refreshStorageInfo()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::usageBar.isInitialized) refreshStorageInfo()
+    }
+
+    private fun refreshStorageInfo() {
+        try {
+            val stats = StatFs(Environment.getDataDirectory().path)
+            val total = stats.totalBytes
+            val free = stats.availableBytes.coerceAtMost(total)
+            val used = (total - free).coerceAtLeast(0L)
+            val percent = if (total > 0L) ((used * 100.0) / total).toInt().coerceIn(0, 100) else 0
+
+            usedValue.text = Formatter.formatFileSize(this, used)
+            freeValue.text = Formatter.formatFileSize(this, free)
+            totalValue.text = Formatter.formatFileSize(this, total)
+            usageBar.progress = percent
+            scanStatus.text = "Penggunaan partisi internal: $percent%"
+        } catch (_: Exception) {
+            scanStatus.text = "Informasi penyimpanan tidak dapat dibaca di perangkat ini."
+            usedValue.text = "—"
+            freeValue.text = "—"
+            totalValue.text = "—"
+            usageBar.progress = 0
+        }
+    }
+
+    private fun sectionTitle(value: String) = TextView(this).apply {
+        text = value
+        textSize = 17f
+        setTextColor(ink)
+        setTypeface(null, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(22), 0, dp(10))
+    }
+
+    private fun addStorageRow(parent: LinearLayout, label: String, initial: String): TextView {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        row.addView(TextView(this).apply {
+            text = label
+            textSize = 14f
+            setTextColor(muted)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        val value = TextView(this).apply {
+            text = initial
+            textSize = 14f
+            setTextColor(ink)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        row.addView(value)
+        parent.addView(row)
+        return value
     }
 
     private fun dp(value: Int): Int =
