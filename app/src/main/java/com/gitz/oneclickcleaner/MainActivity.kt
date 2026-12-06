@@ -1,11 +1,14 @@
 package com.gitz.oneclickcleaner
 
 import android.app.Activity
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Process
 import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
@@ -38,7 +41,7 @@ class MainActivity : Activity() {
     private lateinit var appsContainer: LinearLayout
     private lateinit var appSearch: EditText
     private lateinit var sortButton: Button
-    private var sortAscending = true
+    private var sortMode = 0 // 0=A-Z, 1=Z-A, 2=recently installed, 3=most used
     private var installedApps: List<ApplicationInfo> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -161,8 +164,21 @@ class MainActivity : Activity() {
             setTextColor(blue)
             setBackgroundColor(Color.rgb(239, 245, 255))
             setOnClickListener {
-                sortAscending = !sortAscending
-                text = if (sortAscending) "Urutkan: A–Z" else "Urutkan: Z–A"
+                val nextMode = (sortMode + 1) % 4
+                sortMode = nextMode
+                text = sortModeLabel()
+                if (sortMode == 3 && !hasUsageAccess()) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Aktifkan akses penggunaan aplikasi di Pengaturan agar urutan paling sering digunakan bisa dihitung. Akses ini hanya membaca statistik penggunaan.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    try {
+                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "Pengaturan akses penggunaan tidak tersedia.", Toast.LENGTH_LONG).show()
+                    }
+                }
                 renderInstalledApps(appSearch.text.toString())
             }
         }
@@ -224,7 +240,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::usageBar.isInitialized) refreshStorageInfo()
-        if (::appsContainer.isInitialized) loadInstalledApps()
+        if (::appsContainer.isInitialized) {
+            if (::sortButton.isInitialized) sortButton.text = sortModeLabel()
+            loadInstalledApps()
+        }
     }
 
     private fun refreshStorageInfo() {
@@ -274,11 +293,28 @@ class MainActivity : Activity() {
         if (!::appsContainer.isInitialized) return
         appsContainer.removeAllViews()
         val normalizedQuery = query.trim().toLowerCase()
-        val filteredApps = installedApps.filter {
+        val matchingApps = installedApps.filter {
             packageManager.getApplicationLabel(it).toString().toLowerCase().contains(normalizedQuery)
-        }.sortedBy {
-            packageManager.getApplicationLabel(it).toString().toLowerCase()
-        }.let { if (sortAscending) it else it.reversed() }
+        }
+        val filteredApps = when (sortMode) {
+            1 -> matchingApps.sortedByDescending {
+                packageManager.getApplicationLabel(it).toString().toLowerCase()
+            }
+            2 -> matchingApps.sortedByDescending { appInstallTime(it) }
+            3 -> {
+                if (hasUsageAccess()) {
+                    val usageByPackage = getUsageTimeByPackage()
+                    matchingApps.sortedByDescending { usageByPackage[it.packageName] ?: 0L }
+                } else {
+                    matchingApps.sortedBy {
+                        packageManager.getApplicationLabel(it).toString().toLowerCase()
+                    }
+                }
+            }
+            else -> matchingApps.sortedBy {
+                packageManager.getApplicationLabel(it).toString().toLowerCase()
+            }
+        }
 
         if (filteredApps.isEmpty()) {
             appsContainer.addView(TextView(this).apply {
@@ -342,6 +378,49 @@ class MainActivity : Activity() {
                     setBackgroundColor(Color.rgb(230, 235, 243))
                 }, LinearLayout.LayoutParams(-1, dp(1)))
             }
+        }
+    }
+
+
+    private fun sortModeLabel(): String = when (sortMode) {
+        1 -> "Urutkan: Z–A"
+        2 -> "Urutkan: Baru dipasang"
+        3 -> "Urutkan: Paling sering (7 hari)"
+        else -> "Urutkan: A–Z"
+    }
+
+    @Suppress("DEPRECATION")
+    private fun appInstallTime(app: ApplicationInfo): Long {
+        return try {
+            packageManager.getPackageInfo(app.packageName, 0).firstInstallTime
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        return try {
+            val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                packageName
+            ) == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun getUsageTimeByPackage(): Map<String, Long> {
+        return try {
+            val manager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
+            val end = System.currentTimeMillis()
+            val start = end - 7L * 24L * 60L * 60L * 1000L
+            manager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, start, end)
+                ?.associate { it.packageName to it.totalTimeInForeground }
+                ?: emptyMap()
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 
