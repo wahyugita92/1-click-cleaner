@@ -25,6 +25,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 class MainActivity : Activity() {
     private val ink = Color.rgb(24, 35, 56)
@@ -99,6 +100,31 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         })
         content.addView(hero, LinearLayout.LayoutParams(-1, -2))
+
+        content.addView(Button(this).apply {
+            text = "BERSIHKAN SEKARANG"
+            isAllCaps = false
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(blue)
+            setOnClickListener {
+                val removedBytes = clearAppOwnedCache()
+                refreshStorageInfo()
+                val message = "Cache milik 1 Click Cleaner dibersihkan: " +
+                    Formatter.formatFileSize(this@MainActivity, removedBytes) +
+                    ". Cache aplikasi lain tidak dapat dihapus otomatis oleh aplikasi biasa."
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            topMargin = dp(14)
+        })
+
+        content.addView(TextView(this).apply {
+            text = "Tombol ini hanya menghapus file cache milik 1 Click Cleaner sendiri. File pribadi, akun, dan data aplikasi lain tidak disentuh."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(dp(2), dp(7), dp(2), 0)
+        })
 
         content.addView(sectionTitle("Ringkasan penyimpanan"))
 
@@ -422,6 +448,33 @@ class MainActivity : Activity() {
                 ?: emptyMap()
         } catch (_: Exception) {
             emptyMap()
+        }
+    }
+
+
+    private fun clearAppOwnedCache(): Long {
+        val cacheFolders = listOfNotNull(cacheDir, externalCacheDir)
+        var removedBytes = 0L
+        cacheFolders.forEach { folder ->
+            val children = folder.listFiles() ?: return@forEach
+            children.forEach { child ->
+                removedBytes += calculateFileSize(child)
+                try {
+                    child.deleteRecursively()
+                } catch (_: Exception) {
+                    // Keep going; never touch files outside this app's cache folders.
+                }
+            }
+        }
+        return removedBytes
+    }
+
+    private fun calculateFileSize(file: File): Long {
+        return try {
+            if (file.isFile) file.length()
+            else file.listFiles()?.sumOf { calculateFileSize(it) } ?: 0L
+        } catch (_: Exception) {
+            0L
         }
     }
 
