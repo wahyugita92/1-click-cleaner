@@ -1,6 +1,6 @@
 # 1 Click Cleaner
 
-A lightweight native Android starter project focused on safe storage cleanup.
+A lightweight native Android app focused on safe storage inspection and system-guided cleanup.
 
 ## Platform
 - Kotlin / Android Native
@@ -9,13 +9,16 @@ A lightweight native Android starter project focused on safe storage cleanup.
 - No root, ADB, ads, analytics, storage permissions, or internet permission
 
 ## Safety
-This app does **not** delete app data, user files, photos, videos, documents, databases, or settings. Android does not expose a public API for an ordinary third-party app to silently clear every other app's private cache. The initial version therefore opens Android's own storage settings rather than attempting unsafe file deletion.
+This app does **not** delete app data, user files, photos, videos, documents, databases, or settings. Android does not expose a public API for an ordinary third-party app to silently clear every other app's private cache.
+
+## Version 0.2.0
+- Reads total, used, and available capacity reported for the internal data partition using Android's StatFs API.
+- Refreshes the storage figures when the app returns to the foreground.
+- Opens Android's own storage settings for any cleanup action.
+- Does not scan or claim to measure individual apps' cache sizes.
 
 ## Build
 Open this project in Android Studio with JDK 17 and Android SDK Platform 35 installed. Allow Gradle sync, then choose **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
 
 Debug APK output:
 `app/build/outputs/apk/debug/app-debug.apk`
-
-## Status
-Version 0.1.0: initial UI and safe handoff to Android storage settings. Cache scanning and any further cleanup workflow must be implemented only where supported by public Android APIs.
