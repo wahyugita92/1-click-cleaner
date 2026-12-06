@@ -10,9 +10,12 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
 import android.text.format.Formatter
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -32,6 +35,8 @@ class MainActivity : Activity() {
     private lateinit var scanStatus: TextView
     private lateinit var appsCount: TextView
     private lateinit var appsContainer: LinearLayout
+    private lateinit var appSearch: EditText
+    private var installedApps: List<ApplicationInfo> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -129,6 +134,24 @@ class MainActivity : Activity() {
         }
         content.addView(appsCount)
 
+        appSearch = EditText(this).apply {
+            hint = "Cari nama aplikasi..."
+            textSize = 14f
+            singleLine = true
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(Color.rgb(248, 250, 253))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    renderInstalledApps(s?.toString().orEmpty())
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+        }
+        content.addView(appSearch, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            bottomMargin = dp(10)
+        })
+
         appsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(4), dp(12), dp(4))
@@ -210,66 +233,81 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun loadInstalledApps() {
-        appsContainer.removeAllViews()
         try {
-            val apps = packageManager.getInstalledApplications(0)
+            installedApps = packageManager.getInstalledApplications(0)
                 .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
-                .sortedBy { packageManager.getApplicationLabel(it).toString().lowercase() }
+                .sortedBy { packageManager.getApplicationLabel(it).toString().toLowerCase() }
 
-            appsCount.text = apps.size.toString() + " aplikasi pengguna terdeteksi"
-
-            if (apps.isEmpty()) {
-                appsContainer.addView(TextView(this).apply {
-                    text = "Tidak ada aplikasi pengguna yang ditemukan."
-                    textSize = 13f
-                    setTextColor(muted)
-                    setPadding(dp(8), dp(12), dp(8), dp(12))
-                })
-                return
-            }
-
-            apps.forEachIndexed { index, app ->
-                val appName = packageManager.getApplicationLabel(app).toString()
-                val row = TextView(this).apply {
-                    text = "$appName\nBuka info aplikasi  ›"
-                    textSize = 14f
-                    setTextColor(ink)
-                    setLineSpacing(dp(3).toFloat(), 1f)
-                    setPadding(dp(8), dp(12), dp(8), dp(12))
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        try {
-                            val detailsIntent = Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:" + app.packageName)
-                            )
-                            startActivity(detailsIntent)
-                        } catch (_: Exception) {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Halaman info aplikasi tidak dapat dibuka.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-                appsContainer.addView(row, LinearLayout.LayoutParams(-1, -2))
-
-                if (index < apps.lastIndex) {
-                    appsContainer.addView(View(this).apply {
-                        setBackgroundColor(Color.rgb(230, 235, 243))
-                    }, LinearLayout.LayoutParams(-1, dp(1)))
-                }
-            }
+            appsCount.text = installedApps.size.toString() + " aplikasi pengguna terdeteksi"
+            renderInstalledApps(appSearch.text.toString())
         } catch (_: Exception) {
             appsCount.text = "Daftar aplikasi tidak dapat dibaca."
+            appsContainer.removeAllViews()
             appsContainer.addView(TextView(this).apply {
                 text = "Periksa daftar aplikasi melalui Pengaturan Android."
                 textSize = 13f
                 setTextColor(muted)
                 setPadding(dp(8), dp(12), dp(8), dp(12))
             })
+        }
+    }
+
+    private fun renderInstalledApps(query: String) {
+        if (!::appsContainer.isInitialized) return
+        appsContainer.removeAllViews()
+        val normalizedQuery = query.trim().toLowerCase()
+        val filteredApps = installedApps.filter {
+            packageManager.getApplicationLabel(it).toString().toLowerCase().contains(normalizedQuery)
+        }
+
+        if (filteredApps.isEmpty()) {
+            appsContainer.addView(TextView(this).apply {
+                text = if (normalizedQuery.isEmpty()) {
+                    "Tidak ada aplikasi pengguna yang ditemukan."
+                } else {
+                    "Tidak ditemukan aplikasi dengan nama tersebut."
+                }
+                textSize = 13f
+                setTextColor(muted)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+            })
+            return
+        }
+
+        filteredApps.forEachIndexed { index, app ->
+            val appName = packageManager.getApplicationLabel(app).toString()
+            val row = TextView(this).apply {
+                text = appName + "
+Buka info aplikasi  ›"
+                textSize = 14f
+                setTextColor(ink)
+                setLineSpacing(dp(3).toFloat(), 1f)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    try {
+                        val detailsIntent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + app.packageName)
+                        )
+                        startActivity(detailsIntent)
+                    } catch (_: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Halaman info aplikasi tidak dapat dibuka.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            appsContainer.addView(row, LinearLayout.LayoutParams(-1, -2))
+
+            if (index < filteredApps.lastIndex) {
+                appsContainer.addView(View(this).apply {
+                    setBackgroundColor(Color.rgb(230, 235, 243))
+                }, LinearLayout.LayoutParams(-1, dp(1)))
+            }
         }
     }
 
