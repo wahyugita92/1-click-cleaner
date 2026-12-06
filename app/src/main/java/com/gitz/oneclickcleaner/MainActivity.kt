@@ -18,6 +18,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -42,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var appsContainer: LinearLayout
     private lateinit var appSearch: EditText
     private lateinit var sortButton: Button
+    private lateinit var cleanOwnCacheCheck: CheckBox
     private var sortMode = 0 // 0=A-Z, 1=Z-A, 2=recently installed, 3=most used
     private var installedApps: List<ApplicationInfo> = emptyList()
 
@@ -101,6 +103,21 @@ class MainActivity : Activity() {
         })
         content.addView(hero, LinearLayout.LayoutParams(-1, -2))
 
+        content.addView(sectionTitle("Pilih yang boleh dibersihkan"))
+        cleanOwnCacheCheck = CheckBox(this).apply {
+            text = "Cache milik 1 Click Cleaner"
+            textSize = 14f
+            setTextColor(ink)
+            isChecked = true
+        }
+        content.addView(cleanOwnCacheCheck)
+        content.addView(TextView(this).apply {
+            text = "Cache aplikasi lain belum bisa dibersihkan langsung oleh aplikasi biasa di Android 8.1. File pribadi, akun, dan data aplikasi tidak termasuk pilihan pembersihan."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(dp(2), dp(2), dp(2), dp(4))
+        })
+
         content.addView(Button(this).apply {
             text = "BERSIHKAN SEKARANG"
             isAllCaps = false
@@ -108,11 +125,14 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setBackgroundColor(blue)
             setOnClickListener {
+                if (!cleanOwnCacheCheck.isChecked) {
+                    Toast.makeText(this@MainActivity, "Tidak ada kategori yang dipilih.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 val removedBytes = clearAppOwnedCache()
                 refreshStorageInfo()
-                val message = "Cache milik 1 Click Cleaner dibersihkan: " +
-                    Formatter.formatFileSize(this@MainActivity, removedBytes) +
-                    ". Cache aplikasi lain tidak dapat dihapus otomatis oleh aplikasi biasa."
+                val message = "Cache milik 1 Click Cleaner berhasil dihapus: " +
+                    Formatter.formatFileSize(this@MainActivity, removedBytes)
                 Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
             }
         }, LinearLayout.LayoutParams(-1, dp(54)).apply {
@@ -458,9 +478,9 @@ class MainActivity : Activity() {
         cacheFolders.forEach { folder ->
             val children = folder.listFiles() ?: return@forEach
             children.forEach { child ->
-                removedBytes += calculateFileSize(child)
+                val childBytes = calculateFileSize(child)
                 try {
-                    child.deleteRecursively()
+                    if (child.deleteRecursively()) removedBytes += childBytes
                 } catch (_: Exception) {
                     // Keep going; never touch files outside this app's cache folders.
                 }
