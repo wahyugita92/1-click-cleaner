@@ -417,7 +417,8 @@ class MainActivity : Activity() {
             val end = System.currentTimeMillis()
             val start = end - 7L * 24L * 60L * 60L * 1000L
             manager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, start, end)
-                ?.associate { it.packageName to it.totalTimeInForeground }
+                ?.groupBy { it.packageName }
+                ?.mapValues { entry -> entry.value.sumOf { it.totalTimeInForeground } }
                 ?: emptyMap()
         } catch (_: Exception) {
             emptyMap()
