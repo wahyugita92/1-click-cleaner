@@ -293,7 +293,7 @@ class MainActivity : Activity() {
             row.addView(appIcon, LinearLayout.LayoutParams(dp(40), dp(40)))
 
             val appLabel = TextView(this).apply {
-                text = appName + "\\nBuka info aplikasi  ›"
+                text = appName + "\nBuka info aplikasi  ›"
                 textSize = 14f
                 setTextColor(ink)
                 setLineSpacing(dp(3).toFloat(), 1f)
