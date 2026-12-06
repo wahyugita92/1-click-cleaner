@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -276,29 +277,43 @@ class MainActivity : Activity() {
 
         filteredApps.forEachIndexed { index, app ->
             val appName = packageManager.getApplicationLabel(app).toString()
-            val row = TextView(this).apply {
-                text = appName + "
-Buka info aplikasi  ›"
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
+            }
+
+            val appIcon = ImageView(this).apply {
+                setImageDrawable(packageManager.getApplicationIcon(app))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            row.addView(appIcon, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+            val appLabel = TextView(this).apply {
+                text = appName + "\\nBuka info aplikasi  ›"
                 textSize = 14f
                 setTextColor(ink)
                 setLineSpacing(dp(3).toFloat(), 1f)
-                setPadding(dp(8), dp(12), dp(8), dp(12))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    try {
-                        val detailsIntent = Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:" + app.packageName)
-                        )
-                        startActivity(detailsIntent)
-                    } catch (_: Exception) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Halaman info aplikasi tidak dapat dibuka.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                setPadding(dp(12), 0, 0, 0)
+            }
+            row.addView(appLabel, LinearLayout.LayoutParams(0, -2, 1f))
+
+            row.setOnClickListener {
+                try {
+                    val detailsIntent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + app.packageName)
+                    )
+                    startActivity(detailsIntent)
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Halaman info aplikasi tidak dapat dibuka.",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
             appsContainer.addView(row, LinearLayout.LayoutParams(-1, -2))
