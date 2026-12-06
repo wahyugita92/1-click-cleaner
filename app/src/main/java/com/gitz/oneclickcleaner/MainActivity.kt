@@ -37,6 +37,8 @@ class MainActivity : Activity() {
     private lateinit var appsCount: TextView
     private lateinit var appsContainer: LinearLayout
     private lateinit var appSearch: EditText
+    private lateinit var sortButton: Button
+    private var sortAscending = true
     private var installedApps: List<ApplicationInfo> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -150,6 +152,21 @@ class MainActivity : Activity() {
             })
         }
         content.addView(appSearch, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            bottomMargin = dp(8)
+        })
+
+        sortButton = Button(this).apply {
+            text = "Urutkan: A–Z"
+            isAllCaps = false
+            setTextColor(blue)
+            setBackgroundColor(Color.rgb(239, 245, 255))
+            setOnClickListener {
+                sortAscending = !sortAscending
+                text = if (sortAscending) "Urutkan: A–Z" else "Urutkan: Z–A"
+                renderInstalledApps(appSearch.text.toString())
+            }
+        }
+        content.addView(sortButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
             bottomMargin = dp(10)
         })
 
@@ -259,7 +276,9 @@ class MainActivity : Activity() {
         val normalizedQuery = query.trim().toLowerCase()
         val filteredApps = installedApps.filter {
             packageManager.getApplicationLabel(it).toString().toLowerCase().contains(normalizedQuery)
-        }
+        }.sortedBy {
+            packageManager.getApplicationLabel(it).toString().toLowerCase()
+        }.let { if (sortAscending) it else it.reversed() }
 
         if (filteredApps.isEmpty()) {
             appsContainer.addView(TextView(this).apply {
