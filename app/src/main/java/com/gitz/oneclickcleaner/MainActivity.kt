@@ -2,7 +2,9 @@ package com.gitz.oneclickcleaner
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
@@ -10,12 +12,12 @@ import android.provider.Settings
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private val ink = Color.rgb(24, 35, 56)
@@ -28,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var totalValue: TextView
     private lateinit var usageBar: ProgressBar
     private lateinit var scanStatus: TextView
+    private lateinit var appsCount: TextView
+    private lateinit var appsContainer: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,10 +120,34 @@ class MainActivity : Activity() {
         totalValue = addStorageRow(storageCard, "Total terdeteksi", "—")
         content.addView(storageCard, LinearLayout.LayoutParams(-1, -2))
 
+        content.addView(sectionTitle("Aplikasi terpasang"))
+        appsCount = TextView(this).apply {
+            text = "Memuat daftar aplikasi..."
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(0, 0, 0, dp(10))
+        }
+        content.addView(appsCount)
+
+        appsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setBackgroundColor(Color.rgb(248, 250, 253))
+        }
+        content.addView(appsContainer, LinearLayout.LayoutParams(-1, -2))
+
+        content.addView(TextView(this).apply {
+            text = "Cara melihat cache: pilih aplikasi di atas, buka bagian Penyimpanan & cache pada halaman Info aplikasi Android, lalu gunakan Hapus cache jika tersedia. Jangan pilih Hapus data."
+            textSize = 13f
+            setTextColor(muted)
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(0, dp(10), 0, 0)
+        })
+
         content.addView(sectionTitle("Yang perlu diketahui"))
         content.addView(TextView(this).apply {
-            text = "• Angka ini adalah kapasitas partisi penyimpanan internal yang dilaporkan Android.\n" +
-                "• Ini bukan hasil pengukuran cache aplikasi.\n" +
+            text = "• Daftar ini hanya menampilkan aplikasi pengguna, bukan aplikasi sistem.\n" +
+                "• 1 Click Cleaner tidak membaca ukuran cache privat aplikasi lain.\n" +
                 "• Android membatasi aplikasi pihak ketiga untuk menghapus cache aplikasi lain secara otomatis.\n" +
                 "• Foto, video, dokumen, akun, dan data aplikasi tidak disentuh."
             textSize = 13f
@@ -149,11 +177,13 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshStorageInfo()
+        loadInstalledApps()
     }
 
     override fun onResume() {
         super.onResume()
         if (::usageBar.isInitialized) refreshStorageInfo()
+        if (::appsContainer.isInitialized) loadInstalledApps()
     }
 
     private fun refreshStorageInfo() {
@@ -175,6 +205,71 @@ class MainActivity : Activity() {
             freeValue.text = "—"
             totalValue.text = "—"
             usageBar.progress = 0
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun loadInstalledApps() {
+        appsContainer.removeAllViews()
+        try {
+            val apps = packageManager.getInstalledApplications(0)
+                .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+                .sortedBy { packageManager.getApplicationLabel(it).toString().lowercase() }
+
+            appsCount.text = apps.size.toString() + " aplikasi pengguna terdeteksi"
+
+            if (apps.isEmpty()) {
+                appsContainer.addView(TextView(this).apply {
+                    text = "Tidak ada aplikasi pengguna yang ditemukan."
+                    textSize = 13f
+                    setTextColor(muted)
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                })
+                return
+            }
+
+            apps.forEachIndexed { index, app ->
+                val appName = packageManager.getApplicationLabel(app).toString()
+                val row = TextView(this).apply {
+                    text = "$appName\nBuka info aplikasi  ›"
+                    textSize = 14f
+                    setTextColor(ink)
+                    setLineSpacing(dp(3).toFloat(), 1f)
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        try {
+                            val detailsIntent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + app.packageName)
+                            )
+                            startActivity(detailsIntent)
+                        } catch (_: Exception) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Halaman info aplikasi tidak dapat dibuka.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+                appsContainer.addView(row, LinearLayout.LayoutParams(-1, -2))
+
+                if (index < apps.lastIndex) {
+                    appsContainer.addView(View(this).apply {
+                        setBackgroundColor(Color.rgb(230, 235, 243))
+                    }, LinearLayout.LayoutParams(-1, dp(1)))
+                }
+            }
+        } catch (_: Exception) {
+            appsCount.text = "Daftar aplikasi tidak dapat dibaca."
+            appsContainer.addView(TextView(this).apply {
+                text = "Periksa daftar aplikasi melalui Pengaturan Android."
+                textSize = 13f
+                setTextColor(muted)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+            })
         }
     }
 
