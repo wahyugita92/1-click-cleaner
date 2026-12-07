@@ -218,7 +218,7 @@ class MainActivity : Activity() {
         appSearch = EditText(this).apply {
             hint = "Cari nama aplikasi..."
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setBackgroundColor(Color.rgb(248, 250, 253))
             addTextChangedListener(object : TextWatcher {
