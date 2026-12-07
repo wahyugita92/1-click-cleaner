@@ -104,6 +104,19 @@ class MainActivity : Activity() {
         })
         content.addView(hero, LinearLayout.LayoutParams(-1, -2))
 
+        content.addView(Button(this).apply {
+            text = "PINDAI FILE BESAR & PENYIMPANAN"
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(blue)
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, StorageScannerActivity::class.java))
+            }
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply {
+            bottomMargin = dp(4)
+        })
+
         content.addView(sectionTitle("Pilih yang boleh dibersihkan"))
         cleanOwnCacheCheck = CheckBox(this).apply {
             text = "Cache milik 1 Click Cleaner"
