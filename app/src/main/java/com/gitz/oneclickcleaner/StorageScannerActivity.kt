@@ -15,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.ArrayDeque
+import java.security.MessageDigest
 import kotlin.concurrent.thread
 
 class StorageScannerActivity : Activity() {
@@ -40,7 +41,7 @@ class StorageScannerActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Pilih folder yang ingin diperiksa. Pemindaian hanya membaca nama dan ukuran file; tidak menghapus atau mengubah apa pun."
+            text = "Pilih folder untuk menemukan file terbesar dan file duplikat. Pemindaian membaca isi file untuk membandingkan duplikat, tetapi tidak menghapus atau mengubah apa pun."
             textSize = 14f
             setTextColor(muted)
             setPadding(0, dp(8), 0, dp(16))
@@ -118,13 +119,25 @@ class StorageScannerActivity : Activity() {
                                 queue.add(childUri)
                             } else {
                                 val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
-                                files.add(FoundFile(name, size))
+                                files.add(FoundFile(name, size, childUri))
                             }
                         }
                     }
                 }
                 val totalBytes = files.sumOf { it.size }
                 val largest = files.sortedByDescending { it.size }.take(50)
+                val duplicateGroups = ArrayList<List<FoundFile>>()
+                val candidates = files.filter { it.size > 0L }.groupBy { it.size }.values.filter { it.size > 1 }
+                candidates.forEach { sameSizeFiles ->
+                    val byHash = sameSizeFiles.mapNotNull { file ->
+                        val hash = try { sha256(file.uri) } catch (_: Exception) { null }
+                        if (hash == null) null else Pair(hash, file)
+                    }.groupBy { it.first }
+                    byHash.values.filter { it.size > 1 }.forEach { group ->
+                        duplicateGroups.add(group.map { it.second })
+                    }
+                }
+                val duplicateSavings = duplicateGroups.sumOf { group -> group.first().size * (group.size - 1) }
                 runOnUiThread {
                     status.text = "Selesai: $folders folder • ${files.size} file • total terukur ${Formatter.formatFileSize(this, totalBytes)}" +
                         if (visited >= 10000) "\nBatas pemindaian 10.000 item tercapai; hasil mungkin belum mencakup seluruh folder." else ""
@@ -146,7 +159,25 @@ class StorageScannerActivity : Activity() {
                         }
                     }
                     results.addView(TextView(this).apply {
-                        text = "Catatan: file besar belum tentu sampah. Hasil ini hanya membantu menemukan pemakan ruang. Tidak ada file yang dihapus."
+                        text = "File duplikat terdeteksi"
+                        textSize = 17f
+                        setTextColor(ink)
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setPadding(0, dp(18), 0, dp(8))
+                    })
+                    results.addView(label(if (duplicateGroups.isEmpty()) {
+                        "Tidak ditemukan duplikat identik yang dapat diverifikasi."
+                    } else {
+                        "${duplicateGroups.size} kelompok duplikat • potensi ruang jika salinan tambahan dihapus: ${Formatter.formatFileSize(this, duplicateSavings)}"
+                    }))
+                    duplicateGroups.forEachIndexed { groupIndex, group ->
+                        results.addView(label("Kelompok ${groupIndex + 1} • ${group.size} salinan • ${Formatter.formatFileSize(this, group.first().size)} per file"))
+                        group.forEach { duplicate ->
+                            results.addView(label("  • ${duplicate.name}"))
+                        }
+                    }
+                    results.addView(TextView(this).apply {
+                        text = "Catatan: file besar belum tentu sampah. Duplikat dihitung dari hash SHA-256, bukan hanya nama atau ukuran. Tidak ada file yang dihapus."
                         textSize = 12f
                         setTextColor(muted)
                         setPadding(0, dp(16), 0, dp(8))
@@ -168,6 +199,19 @@ class StorageScannerActivity : Activity() {
         setPadding(dp(8), dp(10), dp(8), dp(10))
     }
 
-    private data class FoundFile(val name: String, val size: Long)
+    private fun sha256(uri: Uri): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count > 0) digest.update(buffer, 0, count)
+            }
+        } ?: throw IllegalStateException("File tidak dapat dibaca")
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private data class FoundFile(val name: String, val size: Long, val uri: Uri)
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
