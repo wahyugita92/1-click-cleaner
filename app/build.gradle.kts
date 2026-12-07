@@ -20,7 +20,7 @@ android {
         applicationId = "com.gitz.oneclickcleaner"
         minSdk = 27
         targetSdk = 28
-        versionCode = 6
-        versionName = "0.10.0"
+        versionCode = 7
+        versionName = "0.11.0"
     }
 }
