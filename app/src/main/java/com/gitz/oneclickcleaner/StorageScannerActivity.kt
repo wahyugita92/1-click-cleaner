@@ -1,6 +1,7 @@
 package com.gitz.oneclickcleaner
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -10,6 +11,7 @@ import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -26,6 +28,8 @@ class StorageScannerActivity : Activity() {
     private lateinit var results: LinearLayout
     private var selectedTree: Uri? = null
     private val requestTree = 4102
+    private val selectedDuplicates = LinkedHashSet<Uri>()
+    private var deleteButton: Button? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,7 +72,7 @@ class StorageScannerActivity : Activity() {
 
     private fun openFolderPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         startActivityForResult(intent, requestTree)
     }
 
@@ -79,6 +83,7 @@ class StorageScannerActivity : Activity() {
         val flags = (data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
         try { contentResolver.takePersistableUriPermission(tree, flags) } catch (_: Exception) {}
         selectedTree = tree
+        selectedDuplicates.clear()
         scanFolder(tree)
     }
 
@@ -172,12 +177,38 @@ class StorageScannerActivity : Activity() {
                     }))
                     duplicateGroups.forEachIndexed { groupIndex, group ->
                         results.addView(label("Kelompok ${groupIndex + 1} • ${group.size} salinan • ${Formatter.formatFileSize(this, group.first().size)} per file"))
-                        group.forEach { duplicate ->
-                            results.addView(label("  • ${duplicate.name}"))
+                        group.forEachIndexed { copyIndex, duplicate ->
+                            if (copyIndex == 0) {
+                                results.addView(label("ASLI DIPERTAHANKAN: ${duplicate.name}"))
+                            } else {
+                                val check = CheckBox(this).apply {
+                                    text = "Pilih salinan: ${duplicate.name}"
+                                    textSize = 14f
+                                    setTextColor(ink)
+                                    setOnCheckedChangeListener { _, checked ->
+                                        if (checked) selectedDuplicates.add(duplicate.uri) else selectedDuplicates.remove(duplicate.uri)
+                                        deleteButton?.text = "HAPUS ${selectedDuplicates.size} SALINAN TERPILIH"
+                                        deleteButton?.isEnabled = selectedDuplicates.isNotEmpty() && hasWriteAccess(tree)
+                                    }
+                                }
+                                results.addView(check)
+                            }
                         }
                     }
+                    deleteButton = Button(this).apply {
+                        text = "HAPUS 0 SALINAN TERPILIH"
+                        isAllCaps = false
+                        isEnabled = false
+                        setTextColor(Color.WHITE)
+                        setBackgroundColor(Color.rgb(190, 55, 55))
+                        setOnClickListener { confirmDelete(tree) }
+                    }
+                    results.addView(deleteButton, LinearLayout.LayoutParams(-1, dp(52)))
+                    if (!hasWriteAccess(tree)) {
+                        results.addView(label("Penyedia folder tidak memberikan izin tulis. Duplikat bisa diperiksa, tetapi tidak dapat dihapus dari aplikasi."))
+                    }
                     results.addView(TextView(this).apply {
-                        text = "Catatan: file besar belum tentu sampah. Duplikat dihitung dari hash SHA-256, bukan hanya nama atau ukuran. Tidak ada file yang dihapus."
+                        text = "Salinan pertama tiap kelompok dipertahankan. Penghapusan hanya dilakukan setelah lu mencentang file dan menyetujui konfirmasi."
                         textSize = 12f
                         setTextColor(muted)
                         setPadding(0, dp(16), 0, dp(8))
@@ -190,6 +221,45 @@ class StorageScannerActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun hasWriteAccess(tree: Uri): Boolean {
+        return contentResolver.persistedUriPermissions.any {
+            it.uri == tree && it.isWritePermission
+        }
+    }
+
+    private fun confirmDelete(tree: Uri) {
+        val chosen = selectedDuplicates.toList()
+        if (chosen.isEmpty()) return
+        if (!hasWriteAccess(tree)) {
+            Toast.makeText(this, "Folder tidak memberi izin hapus.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Hapus salinan terpilih?")
+            .setMessage("Aplikasi akan mencoba menghapus ${chosen.size} file yang lu centang. Salinan pertama tiap kelompok tidak dipilih. Penghapusan tidak bisa dibatalkan.")
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("HAPUS") { _, _ ->
+                deleteButton?.isEnabled = false
+                status.text = "Menghapus file pilihan…"
+                thread {
+                    var deleted = 0
+                    chosen.forEach { uri ->
+                        try {
+                            if (DocumentsContract.deleteDocument(contentResolver, uri)) deleted++
+                        } catch (_: Exception) {}
+                    }
+                    runOnUiThread {
+                        selectedDuplicates.clear()
+                        status.text = "${deleted} dari ${chosen.size} file berhasil dihapus."
+                        Toast.makeText(this, "Pemindaian ulang diperlukan untuk memperbarui hasil.", Toast.LENGTH_LONG).show()
+                        deleteButton?.text = "HAPUS 0 SALINAN TERPILIH"
+                        deleteButton?.isEnabled = false
+                    }
+                }
+            }
+            .show()
     }
 
     private fun label(value: String) = TextView(this).apply {
